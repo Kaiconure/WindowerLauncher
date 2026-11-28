@@ -18,7 +18,7 @@ namespace WindowerLauncher
     internal class App
     {
         private const string WindowerExecutable = "Windower.exe";
-        private const int DefaultInstanceLimit = 4;
+        private const int DefaultInstanceLimit = 20;
 
         private readonly CommandLine commands;
         private readonly Logger logger = Logger.Instance;
@@ -57,7 +57,7 @@ namespace WindowerLauncher
             //
             // For now, we'll just have to accept that WindowerLauncher can only work with cores
             // from 0-31 (32 core systems) and anything above that is out of range.
-            if(App.ProcessorLogicalCores >= 31)
+            if (App.ProcessorLogicalCores >= 31)
             {
                 App.AllAffinities = (IntPtr)((int)-1);
             }
@@ -89,7 +89,7 @@ namespace WindowerLauncher
                     prompCmd.Delete();
                 }
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
                 this.logger.Log("Warning: Version cleanup failed: {0}", ex.ToString());
             }
@@ -339,7 +339,7 @@ namespace WindowerLauncher
             if (this.commands.GetArgumentBool("launch"))
             {
                 logger.Log("Your current login profile has been reset. Launching Windower now...");
-                this.RunWindower();
+                this.RunWindower(windowerArguments: this.commands.GetArgumentString("wargs", out var windowerArgs) ? windowerArgs : null);
             }
             else
             {
@@ -419,7 +419,7 @@ namespace WindowerLauncher
                 var hasCoreConfig = this.GetCoreConfig(out var coreConfigs);
 
                 var polExe = new FileInfo(Path.Combine(polPath.FullName, "pol.exe"));
-                if(this.TryGetIsLargeAddressAware(polExe, out var isLaa))
+                if (this.TryGetIsLargeAddressAware(polExe, out var isLaa))
                 {
                     logger.Log("Large address awareness is {0} for: ", isLaa ? "ON" : "OFF");
                     logger.Log("  {0}{1}", polExe.FullName, Environment.NewLine);
@@ -427,7 +427,10 @@ namespace WindowerLauncher
 
                 for (var i = 0; i < count; i++)
                 {
-                    this.RunWindower(i, hasCoreConfig ? coreConfigs[i] : null);
+                    this.RunWindower(i,
+                        hasCoreConfig ? coreConfigs[i] : null,
+                        this.commands.GetArgumentString("wargs", out var windowerArgs) ? windowerArgs : null
+                    );
                 }
             }
         }
@@ -507,7 +510,7 @@ namespace WindowerLauncher
             foreach (var profileFile in profileFiles)
             {
                 //Console.WriteLine("Examining file: {0}", profileFile.FullName);
-                if(this.AreFilesIdentical(loginFile, profileFile))
+                if (this.AreFilesIdentical(loginFile, profileFile))
                 {
                     this.logger.Log("Found! The active PlayOnline{0} profile was sourced from: ", locale);
                     this.logger.Log("  [{0}]", profileFile.FullName);
@@ -552,7 +555,7 @@ namespace WindowerLauncher
             }
             logger.Log("");
 
-            foreach(var process in processes)
+            foreach (var process in processes)
             {
                 try
                 {
@@ -616,14 +619,14 @@ namespace WindowerLauncher
 
                 if (!this.GetCoreConfig(out var coreConfigs, processes.Length, getLabel: (i) =>
                 {
-                    return $"PlayOnline #{i+1} / PID={processes[i].Id} ({processes[i].MainWindowTitle ?? "n/a"})";
+                    return $"PlayOnline #{i + 1} / PID={processes[i].Id} ({processes[i].MainWindowTitle ?? "n/a"})";
                 }))
                 {
                     logger.Error("No valid core configuration settings were specified.");
                     return;
                 }
 
-                
+
 
                 if (!readOnly)
                 {
@@ -731,7 +734,7 @@ namespace WindowerLauncher
                 isLaa = this.IsLargeAddressAware(polExe);
                 return true;
             }
-            catch(Exception e)
+            catch (Exception e)
             {
                 logger.Error("Failed to read large address aware information: {0}", e.Message);
                 return false;
@@ -805,8 +808,8 @@ namespace WindowerLauncher
                         reader.BaseStream.Position = flagsPosition;
 
                         var flags = reader.ReadUInt16();
-                        
-                        if(enable)
+
+                        if (enable)
                         {
                             flags = (ushort)(flags | PE_LAA_FLAG);
                         }
@@ -822,7 +825,7 @@ namespace WindowerLauncher
 
                 return true;
             }
-            catch(Exception e)
+            catch (Exception e)
             {
                 logger.Error("Failed to update LAA header: {0}{1}", e.Message, Environment.NewLine);
                 return false;
@@ -855,7 +858,7 @@ namespace WindowerLauncher
 
             var args = $"run -name:\"{profileName}\" -locale:{profileLocale} -leave:{leave} -count:{count} -overlap:{overlap}";
 
-            if(coreConfigs?.Any() == true)
+            if (coreConfigs?.Any() == true)
             {
                 args = args + $" -core:{coreConfigs[0].BaseCore} -ncore:{coreConfigs[0].Count}";
             }
@@ -909,7 +912,7 @@ namespace WindowerLauncher
                 this.Cores = new int[count];
                 this.AffinityMask = 0;
 
-                for(var i = 0; i < count; i++)
+                for (var i = 0; i < count; i++)
                 {
                     this.Cores[i] = (baseCore + i) % App.ProcessorLogicalCores;
                     AffinityMask |= (1 << this.Cores[i]);
@@ -927,7 +930,7 @@ namespace WindowerLauncher
             {
                 var sb = new StringBuilder();
 
-                if(string.IsNullOrWhiteSpace(label))
+                if (string.IsNullOrWhiteSpace(label))
                 {
                     label = this.Label;
                 }
@@ -1006,11 +1009,11 @@ namespace WindowerLauncher
                 var assignedCores = new Dictionary<int, int>();
 
                 coreConfigs = new CoreConfig[instanceCount];
-                for(var i = 0; i < instanceCount; i++)
+                for (var i = 0; i < instanceCount; i++)
                 {
                     var core = baseCore + (i * coresPerInstance) - (i * overlap);
 
-                    for(var j = 0; j < coresPerInstance; j++)
+                    for (var j = 0; j < coresPerInstance; j++)
                     {
                         var key = (core + j) % App.ProcessorLogicalCores;
                         if (!assignedCores.ContainsKey(key))
@@ -1053,15 +1056,15 @@ namespace WindowerLauncher
             return false;
         }
 
-        private void RunWindower(int instance = 0, CoreConfig coreConfig = null)
+        private void RunWindower(int instance = 0, CoreConfig coreConfig = null, string windowerArguments = null)
         {
             if (instance > 0)
             {
-                logger.Log("Launching Windower instance #{0}...", instance + 1);
+                logger.Log("Launching [Windower.exe {0}] instance #{1}...", windowerArguments ?? "", instance + 1);
             }
             else
             {
-                logger.Log("Launching Windower...");
+                logger.Log("Launching [Windower.exe {0}]...", windowerArguments ?? "");
             }
 
             var startInfo = new System.Diagnostics.ProcessStartInfo
@@ -1072,7 +1075,8 @@ namespace WindowerLauncher
                 RedirectStandardError = false,
                 RedirectStandardOutput = false,
                 RedirectStandardInput = false,
-                CreateNoWindow = false
+                CreateNoWindow = false,
+                Arguments = windowerArguments ?? "",
             };
 
             using (var process = System.Diagnostics.Process.Start(startInfo))
@@ -1094,8 +1098,8 @@ namespace WindowerLauncher
             f2.Refresh();
 
             if (!f1.Exists || !f2.Exists)
-            { 
-                return false; 
+            {
+                return false;
             }
 
             if (f1.Length != f2.Length)
